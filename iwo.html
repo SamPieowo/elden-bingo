@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Elden Ring Bingo — Fixed</title>
+<style>
+:root{
+  --bg:#070708; --panel:#0f1112; --muted:#9aa4a6; --accent:#c9a457; --card:#121416;
+  --radius:12px;
+}
+*{box-sizing:border-box}
+body{font-family:Inter,system-ui,Arial,sans-serif;background:linear-gradient(180deg,#050506,#0b0b0c);color:#e8e6d9;margin:0;padding:18px}
+.wrap{max-width:1200px;margin:0 auto;display:grid;grid-template-columns:360px 1fr;gap:18px}
+.panel{background:var(--panel);padding:14px;border-radius:var(--radius);border:1px solid rgba(255,255,255,0.03)}
+h1{margin:0 0 8px;color:var(--accent);font-size:18px}
+label{color:var(--muted);font-size:13px;display:block;margin-bottom:6px}
+select,textarea,input[type=text]{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+.btn{background:linear-gradient(180deg,#253032,#0d1112);color:#fff;border:none;padding:8px 12px;border-radius:8px;cursor:pointer}
+.small{font-size:13px;color:var(--muted)}
+#board{display:grid;gap:10px;padding:12px}
+.tile{background:var(--card);padding:10px;border-radius:10px;min-height:72px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:14px;border:1px solid rgba(255,255,255,0.03);cursor:pointer;user-select:none;position:relative}
+.tile.completed{background:#2f8f49;color:#021;font-weight:700;text-decoration:line-through}
+.tile .diff{position:absolute;font-size:11px;opacity:.6;top:6px;right:8px}
+.footer{margin-top:18px;color:var(--muted);font-size:13px}
+@media (max-width:980px){.wrap{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- LEFT -->
+  <div class="panel">
+    <h1>Elden Ring Bingo — Controls</h1>
+
+    <label>Grid size</label>
+    <select id="gridSize">
+      <option value="3">3 × 3</option>
+      <option value="4">4 × 4</option>
+      <option value="5" selected>5 × 5</option>
+      <option value="6">6 × 6</option>
+    </select>
+
+    <label style="margin-top:8px">Difficulty weighting</label>
+    <select id="difficulty">
+      <option value="easy">Easy-focused</option>
+      <option value="normal" selected>Balanced (Normal)</option>
+      <option value="hard">Hard-focused</option>
+      <option value="masochist">Masochist</option>
+    </select>
+
+    <div style="margin-top:8px">
+      <label><input type="checkbox" id="coopMode"/> Enable Seamless Co-op (remove noCoop tiles)</label>
+    </div>
+
+    <div style="margin-top:8px">
+      <label><input type="checkbox" id="dlcChallenges"/> Include DLC Challenges</label>
+      <label><input type="checkbox" id="dlcWeapons"/> Include DLC Weapons (randomizer)</label>
+    </div>
+
+    <div style="margin-top:10px">
+      <label>Custom tiles (one per line). Prefix with <code>easy:</code> <code>medium:</code> <code>hard:</code> <code>noCoop:</code></label>
+      <textarea id="customTiles" rows="5" placeholder="e.g. hard:Beat Rellana"></textarea>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button class="btn" id="importCustom">Import Custom</button>
+        <button class="btn" id="clearCustom">Clear Custom</button>
+      </div>
+    </div>
+
+    <div style="margin-top:12px;display:flex;gap:8px">
+      <button class="btn" id="generateSeedBtn">Generate & Share Seed</button>
+      <button class="btn" id="generateBtn">Quick Generate</button>
+    </div>
+
+    <div style="margin-top:10px;display:flex;gap:8px">
+      <button class="btn" id="saveBtn">Save pools (local)</button>
+      <button class="btn" id="loadBtn">Load last</button>
+      <button class="btn" id="resetBtn" style="background:#7b221a">Reset page</button>
+    </div>
+
+    <div id="shareLink" style="margin-top:12px;word-break:break-all"></div>
+
+    <div style="margin-top:12px">
+      <div class="small">Click tile once to mark completed (saved per-seed). Ctrl+click or double-click to edit tile text.</div>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h1 style="font-size:16px;margin:0">Board Preview</h1>
+      <div class="small">Grid: <span id="gridLabel">5×5</span> · Diff: <span id="diffLabel">Balanced</span></div>
+    </div>
+
+    <div id="board" style="--cols:5;grid-template-columns:repeat(5,1fr);margin-top:12px"></div>
+
+    <div style="display:flex;gap:8px;margin-top:12px;align-items:center">
+      <button class="btn" id="exportPNG">Export PNG</button>
+      <button class="btn" id="shuffleBtn">Shuffle Board</button>
+      <div style="margin-left:auto" class="small">Seed: <span id="seedText">—</span></div>
+    </div>
+
+    <hr style="border:none;height:12px;margin:12px 0">
+
+    <h1 style="font-size:16px;margin:6px 0">Weapon Randomizer</h1>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <button class="btn" id="rollWeapon">Roll Weapon</button>
+      <button class="btn" id="copyWeapon">Copy</button>
+      <div style="margin-left:auto" class="small">DLC toggle controls whether DLC weapons are included.</div>
+    </div>
+    <div id="weaponResult" class="small" style="margin-top:10px">No roll yet.</div>
+  </div>
+
+</div>
+
+<div class="footer">Save as <code>elden_bingo_fixed.html</code>. Open in any modern browser.</div>
+
+<script>
+/* --------------------------
+   Challenges (tagged)
+   -------------------------- */
+const baseChallenges = [
+  /* easy */
+  {text:'Die to fall damage', diff:'easy'},
+  {text:'Kill 10 weak enemies without healing', diff:'easy'},
+  {text:'Find any hidden wall', diff:'easy'},
+  {text:'Pick up a random cookbook', diff:'easy'},
+  {text:'Collect 5 Golden Seeds', diff:'easy'},
+  {text:'Use only light attacks for 5 minutes', diff:'easy'},
+  {text:'Mount-only combat for one encounter', diff:'easy'},
+  {text:'Find a hidden merchant', diff:'easy'},
+  {text:'Open a teleport chest', diff:'easy'},
+  {text:'Get sniped by a turret', diff:'easy'},
+  /* medium */
+  {text:'Beat any optional dungeon', diff:'medium'},
+  {text:'Parry 3 enemies', diff:'medium'},
+  {text:'Defeat a Knight-type enemy', diff:'medium'},
+  {text:'Kill a Scarab before it escapes', diff:'medium'},
+  {text:'Beat a boss with no summons', diff:'medium'},
+  {text:'Inflict bleed on a boss', diff:'medium'},
+  {text:'Kill 20 enemies with jump attacks', diff:'medium'},
+  {text:'Use only sorceries for one area', diff:'medium'},
+  {text:'Beat an NPC invasion', diff:'medium'},
+  {text:'Find a Somber Smithing Stone (minor)', diff:'medium'},
+  /* hard */
+  {text:'Beat a Shardbearer', diff:'hard'},
+  {text:'Beat a boss with fists only', diff:'hard'},
+  {text:'Beat a duo boss', diff:'hard'},
+  {text:'Beat a boss at max equip load', diff:'hard'},
+  {text:'No-roll challenge for one boss', diff:'hard'},
+  {text:'No armor until you beat a dungeon', diff:'hard'},
+  {text:'Kill a dragon', diff:'hard'},
+  {text:'Defeat a Black Blade Kindred', diff:'hard'},
+  {text:'Parry and critical a boss', diff:'hard'},
+  {text:'Find a Great Rune', diff:'hard'},
+  /* masochist (tagged as hard for balance use) */
+  {text:'Beat Malenia-like challenge without summons', diff:'masochist'}
+];
+
+const dlcChallenges = [
+  {text:'Beat a Furnace Golem (DLC)', diff:'dlc'},
+  {text:'Defeat Messmer Soldiers (DLC)', diff:'dlc'},
+  {text:'Clear a DLC dungeon', diff:'dlc'},
+  {text:'Beat Rellana (DLC)', diff:'dlc'},
+  {text:'Kill a DLC spirit beast', diff:'dlc'},
+  {text:'Use DLC-only Ash of War in combat', diff:'dlc'}
+];
+
+let customPool = [];
+
+/* --------------------------
+   Weapon lists (representative; large)
+   If you want an EXACT exhaustive dump, say EXHAUSTIVE and I'll paste the full 300+ list.
+   -------------------------- */
+const baseWeapons = [
+  // Daggers/Knives
+  "Dagger","Parrying Dagger","Reduvia","Misericorde","Black Knife","Erdsteel Dagger","Crystal Knife","Cinquedea","Wakizashi","Great Knife",
+  // Straight / Curved / Katanas / Twinblades
+  "Short Sword","Longsword","Broadsword","Carian Knight's Sword","Weathered Straight Sword","Uchigatana","Nagakiba","Rivers of Blood","Moonveil","Godskin Peeler","Twinblade","Bloodhound's Fang",
+  // Greatswords / Colossal
+  "Claymore","Greatsword","Royal Greatsword","Grafted Blade Greatsword","Zweihander","Starscourge Greatsword","Giant-Crusher",
+  // Axes & Greataxes
+  "Battle Axe","Greataxe","Executioner's Greataxe","Dragon Slayer Greataxe","Hand Axe","Jawbone Axe",
+  // Hammers
+  "Mace","Warhammer","Great Club","Giant Hammer","Beastclaw Greathammer",
+  // Spears
+  "Spear","Partisan","Pike","Mohgwyn's Sacred Spear","Serpent-Hunter","Winged Spear",
+  // Polearms / Halberds
+  "Halberd","Lucerne","Glaive",
+  // Scythes / Reapers
+  "Scythe","Grave Scythe","Onyx Scythe",
+  // Claws / Fist
+  "Caestus","Hookclaws","Bloodhound Claws",
+  // Bows / Greatbows
+  "Shortbow","Longbow","Composite Bow","Black Bow","Erdtree Greatbow","Lion Greatbow",
+  // Crossbows / Ballistae
+  "Light Crossbow","Heavy Crossbow","Pulley Crossbow","Hand Ballista","Jar Cannon",
+  // Staves / Seals
+  "Astrologer's Staff","Glintstone Staff","Lusat's Staff","Finger Seal","Golden Order Seal","Dragon Communion Seal",
+  // Special / Unique
+  "Sword of Night and Flame","Blasphemous Blade","Dragon Slayer's Crescent","Godslayer's Scepter","Sacrificial Greatsword","Rotten Crystal Staff","Erdsteel Greathammer"
+];
+
+const dlcWeapons = [
+  "Great Katana","Rakshasa's Great Katana","Backhand Blade","Beast Claws","Smithscript Dagger","Smithscript Axe","Smithscript Greathammer",
+  "Messmer Soldier Spear","Light Greatsword","Poleblade of the Crucible","Rellana's Twinblade","Rellana's Greatsword","Milady's Blade",
+  "Pillar Bow","Perfumer's Bottle","Dryleaf Katana","Beast Claw Gauntlets","Omen Disc","Falx","Greatsword of Radahn Reborn"
+];
+
+/* --------------------------
+   RNG Helpers
+   -------------------------- */
+function makeRng(seedStr){
+  let h = 2166136261 >>> 0;
+  for (let i=0;i<seedStr.length;i++){ h = Math.imul(h ^ seedStr.charCodeAt(i), 16777619) >>> 0; }
+  return function(){
+    h += 0x6D2B79F5; h = Math.imul(h ^ (h >>> 15), h | 1) >>> 0;
+    h ^= h + Math.imul(h ^ (h >>> 7), h | 61) >>> 0;
+    return ((h ^ (h >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function shuffleWithRng(arr,rng){ const a=arr.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(rng()*(i+1)); [a[i],a[j]]=[a[j],a[i]];} return a; }
+
+/* --------------------------
+   Challenge picker (balanced)
+   -------------------------- */
+function pickChallenges(pool,total,diffKey,rng){
+  total = Number(total)||25;
+  const presets = {
+    easy:{easy:.70,medium:.25,hard:.05},
+    normal:{easy:.35,medium:.45,hard:.20},
+    hard:{easy:.15,medium:.35,hard:.50},
+    masochist:{easy:.05,medium:.25,hard:.70}
+  };
+  const dist = presets[diffKey]||presets.normal;
+
+  const buckets = {easy:[],medium:[],hard:[]};
+  pool.forEach(t=>{
+    const d = t.diff || 'medium';
+    if(d==='masochist') buckets.hard.push(t);
+    else if(d==='dlc'){ buckets.medium.push(t); } // dlc considered medium unless filtered by dlc toggle
+    else buckets[d].push(t);
+  });
+
+  const wantEasy = Math.round(total*dist.easy);
+  const wantMedium = Math.round(total*dist.medium);
+  const wantHard = total - (wantEasy + wantMedium);
+
+  let result = [];
+  result.push(...(shuffleWithRng(buckets.easy,rng).slice(0,wantEasy)));
+  result.push(...(shuffleWithRng(buckets.medium,rng).slice(0,wantMedium)));
+  result.push(...(shuffleWithRng(buckets.hard,rng).slice(0,wantHard)));
+
+  if(result.length < total){
+    const left = shuffleWithRng(pool.filter(p=>!result.includes(p)),rng);
+    result.push(...left.slice(0,total-result.length));
+  }
+  return shuffleWithRng(result,rng);
+}
+
+/* --------------------------
+   DOM / State
+   -------------------------- */
+const boardEl = document.getElementById('board');
+const gridSizeEl = document.getElementById('gridSize');
+const diffEl = document.getElementById('difficulty');
+const gridLabel = document.getElementById('gridLabel');
+const diffLabel = document.getElementById('diffLabel');
+const seedText = document.getElementById('seedText');
+const shareLinkEl = document.getElementById('shareLink');
+
+let currentSeed = '';
+let currentChosen = [];
+
+/* helpers */
+function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function renderBoard(chosen){
+  boardEl.innerHTML='';
+  const grid = Number(gridSizeEl.value)||5;
+  boardEl.style.gridTemplateColumns = `repeat(${grid},1fr)`;
+  currentChosen = chosen;
+
+  const completedKey = 'elden_bingo_completed_' + (currentSeed || 'default');
+  let completed = [];
+  try { completed = JSON.parse(localStorage.getItem(completedKey) || '[]'); } catch(e){ completed=[]; }
+
+  chosen.forEach((tile,i)=>{
+    const div = document.createElement('div');
+    div.className = 'tile';
+    div.dataset.index = i;
+    div.innerHTML = `<div>${escapeHtml(tile.text)}</div><div class="diff">${tile.diff||''}</div>`;
+    if(completed[i]) div.classList.add('completed');
+
+    div.addEventListener('click',(ev)=>{
+      if(ev.ctrlKey || ev.shiftKey){ // edit
+        const newText = prompt('Edit tile text:', tile.text||'');
+        if(newText !== null){ tile.text = newText.trim()||tile.text; div.querySelector('div').innerHTML = escapeHtml(tile.text); saveCompleted(); }
+        return;
+      }
+      div.classList.toggle('completed');
+      saveCompleted();
+    });
+    div.addEventListener('dblclick',()=>{
+      const newText = prompt('Edit tile text:', tile.text||'');
+      if(newText !== null){ tile.text = newText.trim()||tile.text; div.querySelector('div').innerHTML = escapeHtml(tile.text); saveCompleted(); }
+    });
+
+    boardEl.appendChild(div);
+  });
+}
+
+function saveCompleted(){
+  const arr = Array.from(boardEl.querySelectorAll('.tile')).map(d=> d.classList.contains('completed')?1:0);
+  const key = 'elden_bingo_completed_' + (currentSeed || 'default');
+  localStorage.setItem(key, JSON.stringify(arr));
+}
+
+/* --------------------------
+   Generate seeded board + share link
+   -------------------------- */
+function generateSeeded(seedStr, grid, diffKey, coop, includeDLC){
+  currentSeed = (seedStr && seedStr.trim())? seedStr.trim() : ('seed-'+Date.now().toString(36));
+  const rng = makeRng(currentSeed);
+
+  let pool = baseChallenges.slice();
+  if(includeDLC) pool = pool.concat(dlcChallenges);
+  if(customPool.length) pool = pool.concat(customPool);
+  if(coop) pool = pool.filter(t=>!t.noCoop);
+
+  const total = grid*grid;
+  const chosen = pickChallenges(pool,total,diffKey,rng);
+  renderBoard(chosen);
+
+  seedText.textContent = currentSeed;
+  const params = new URLSearchParams({seed:currentSeed,grid,diff:diffKey,coop:coop?1:0,dlc:includeDLC?1:0});
+  const link = `${location.origin}${location.pathname}?${params.toString()}`;
+  shareLinkEl.innerHTML = `Share this board: <a href="${link}" target="_blank">${link}</a>`;
+  saveCompleted();
+  return {seed:currentSeed, chosen, link};
+}
+
+function quickGenerate(){
+  const grid = Number(gridSizeEl.value)||5;
+  const diff = diffEl.value||'normal';
+  const coop = document.getElementById('coopMode').checked;
+  const dlc = document.getElementById('dlcChallenges').checked;
+  generateSeeded('', grid, diff, coop, dlc);
+}
+
+/* --------------------------
+   Init from URL if present
+   -------------------------- */
+(function initFromUrl(){
+  const params = new URLSearchParams(location.search);
+  const seed = params.get('seed');
+  if(seed){
+    const grid = parseInt(params.get('grid')||'5',10);
+    const diff = params.get('diff') || 'normal';
+    const coop = params.get('coop') === '1';
+    const dlc = params.get('dlc') === '1';
+    gridSizeEl.value = grid;
+    diffEl.value = diff;
+    document.getElementById('coopMode').checked = coop;
+    document.getElementById('dlcChallenges').checked = dlc;
+    generateSeeded(seed, grid, diff, coop, dlc);
+  } else {
+    quickGenerate();
+  }
+})();
+
+/* --------------------------
+   Custom import / save / reset
+   -------------------------- */
+document.getElementById('importCustom').addEventListener('click',()=>{
+  const lines = document.getElementById('customTiles').value.split('\n').map(l=>l.trim()).filter(Boolean);
+  let added=0;
+  for(const l of lines){
+    let diff='medium', noCoop=false, text=l;
+    const m = l.match(/^(easy|medium|normal|hard|masochist|dlc):\s*(.*)$/i);
+    if(m){ diff = m[1].toLowerCase(); text = m[2]; }
+    const n = text.match(/^noCoop:\s*(.*)$/i);
+    if(n){ noCoop = true; text = n[1]; }
+    customPool.push({text,diff,noCoop});
+    added++;
+  }
+  alert(`Imported ${added} custom tiles`);
+  document.getElementById('customTiles').value='';
+});
+
+document.getElementById('clearCustom').addEventListener('click',()=>{
+  if(!confirm('Clear custom tiles?')) return;
+  customPool = [];
+  alert('Cleared custom tiles');
+});
+
+document.getElementById('saveBtn').addEventListener('click',()=>{
+  const state = { customPool };
+  localStorage.setItem('elden_bingo_state', JSON.stringify(state));
+  alert('Saved custom pool to localStorage');
+});
+document.getElementById('loadBtn').addEventListener('click',()=>{
+  const d = localStorage.getItem('elden_bingo_state');
+  if(!d) return alert('No saved state found');
+  const obj = JSON.parse(d);
+  customPool = obj.customPool || customPool;
+  alert('Loaded saved custom pool');
+});
+
+document.getElementById('resetBtn').addEventListener('click',()=>{
+  if(!confirm('Reload page?')) return;
+  location.reload();
+});
+
+/* --------------------------
+   Generate buttons & labels
+   -------------------------- */
+document.getElementById('generateBtn').addEventListener('click', quickGenerate);
+document.getElementById('generateSeedBtn').addEventListener('click',()=>{
+  const grid = Number(gridSizeEl.value)||5;
+  const diff = diffEl.value||'normal';
+  const coop = document.getElementById('coopMode').checked;
+  const dlc = document.getElementById('dlcChallenges').checked;
+  const res = generateSeeded('', grid, diff, coop, dlc);
+  try{ navigator.clipboard.writeText(res.link); }catch(e){}
+  alert('Seed generated and share link copied to clipboard');
+});
+document.getElementById('shuffleBtn').addEventListener('click', quickGenerate);
+
+gridSizeEl.addEventListener('change', ()=> gridLabel.textContent = `${gridSizeEl.value}×${gridSizeEl.value}`);
+diffEl.addEventListener('change', ()=> diffLabel.textContent = diffEl.value.charAt(0).toUpperCase()+diffEl.value.slice(1));
+
+/* --------------------------
+   Export PNG
+   -------------------------- */
+document.getElementById('exportPNG').addEventListener('click', ()=>{
+  const rect = boardEl.getBoundingClientRect();
+  const clone = boardEl.cloneNode(true);
+  clone.querySelectorAll('.tile').forEach(t=> t.style.cursor='default');
+  const wrapper = document.createElement('div');
+  wrapper.style.padding='20px';
+  wrapper.style.background='#070708';
+  wrapper.style.color='#eee';
+  wrapper.appendChild(clone);
+  wrapper.innerHTML += `<div style="font-size:12px;color:#ddd;margin-top:8px">Seed: ${currentSeed}</div>`;
+  const svg = `<?xml version='1.0' encoding='utf-8'?><svg xmlns='http://www.w3.org/2000/svg' width='${Math.ceil(rect.width)}' height='${Math.ceil(rect.height)+60}'><foreignObject width='100%' height='100%'>${new XMLSerializer().serializeToString(wrapper)}</foreignObject></svg>`;
+  const blob = new Blob([svg],{type:'image/svg+xml;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const img = new Image();
+  img.onload = ()=>{
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(rect.width);
+    c.height = Math.ceil(rect.height)+60;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#070708';
+    ctx.fillRect(0,0,c.width,c.height);
+    ctx.drawImage(img,0,0);
+    URL.revokeObjectURL(url);
+    c.toBlob(b=>{
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b);
+      a.download = 'elden_bingo_' + (currentSeed || 'seed') + '.png';
+      a.click();
+    }, 'image/png');
+  };
+  img.src = url;
+});
+
+/* --------------------------
+   Weapon randomizer (works)
+   -------------------------- */
+function getWeaponPool(){
+  const include = document.getElementById('dlcWeapons').checked || document.getElementById('dlcChallenges').checked;
+  return include ? baseWeapons.concat(dlcWeapons) : baseWeapons.slice();
+}
+document.getElementById('rollWeapon').addEventListener('click', ()=>{
+  const pool = getWeaponPool();
+  if(!pool.length) return document.getElementById('weaponResult').textContent = 'No weapons in pool';
+  const w = pool[Math.floor(Math.random()*pool.length)];
+  document.getElementById('weaponResult').textContent = '🎲 Rolled: ' + w;
+});
+document.getElementById('copyWeapon').addEventListener('click', async ()=>{
+  const txt = document.getElementById('weaponResult').textContent.replace('🎲 Rolled: ','');
+  if(!txt) return alert('Nothing to copy');
+  try{ await navigator.clipboard.writeText(txt); alert('Copied'); } catch(e){ alert('Copy failed'); }
+});
+
+/* --------------------------
+   Initial generate
+   -------------------------- */
+quickGenerate();
+</script>
+</body>
+</html>
